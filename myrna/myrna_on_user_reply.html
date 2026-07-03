@@ -1,0 +1,114 @@
+{{match}}
+
+```html
+<!DOCTYPE html>
+<html>
+
+<head>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"
+        integrity="sha512-2SwdPD6INVrV/lHTZbO2nodKhrnDdJK9/kg2XD1r9uGqPo1cUbujc+IYdlYdEErWNu69gVcYgdxlmVmzTWnetw=="
+        crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            font-size: 0.8em;
+            margin: 0;
+            width: 100%;
+            height: fit-content;
+        }
+
+        #main_cont {
+            margin: 0 auto;
+            width: 400px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            border-radius: 7px;
+            background-color: aqua;
+        }
+
+        canvas {
+            margin: 0 auto;
+        }
+
+        .stylized-button {
+            color: white;
+            padding: 3px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s ease, transform 0.2s ease;
+        }
+
+        .stylized-button:hover {
+            transform: scale(1.05);
+        }
+
+        .stylized-button:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="main_cont"></div>
+
+    <script>
+        const main_cont = document.getElementById("main_cont")
+
+
+        let chatMessages
+        async function loadChatMessages() {
+            chatMessages = await getChatMessages('{{lastMessageId}}', { include_swipes: true })[0]
+        }
+
+
+        let currSwipeId
+        let aiMesChanged
+        let userMesEdited
+        let chatData
+        let chatDataHist
+        function loadChatData() {
+            chatData = getVariables().chatData == null ? null : JSON.parse(getVariables().chatData)
+            userMesEdited = chatData.userMesEdited
+        }
+
+
+        const MAX_CHATDATA_HISTORY = 20
+        async function saveData() {
+            chatData.currSwipeId = 0
+            chatData.aiMesChanged = false
+            chatData.userMesEdited = userMesEdited
+            await triggerSlash(`/setvar key=chatData ${JSON.stringify(chatData)}`)
+        }
+
+
+        async function handleUserMesEdit() {
+            if (userMesEdited) {
+                main_cont.parentNode.removeChild(main_cont)
+                await saveData()
+                return true
+            }
+            userMesEdited = true
+            return false
+        }
+
+
+        //main
+        document.addEventListener("DOMContentLoaded", async function () {
+            await loadChatMessages()
+            loadChatData()
+
+            if (await handleUserMesEdit()) return
+
+            //main func start here
+
+            saveData()
+        })
+
+    </script>
+</body>
+
+</html>
+```

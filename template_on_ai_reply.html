@@ -1,0 +1,278 @@
+{{match}}
+
+```html
+<!DOCTYPE html>
+<html>
+
+<head>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"
+        integrity="sha512-2SwdPD6INVrV/lHTZbO2nodKhrnDdJK9/kg2XD1r9uGqPo1cUbujc+IYdlYdEErWNu69gVcYgdxlmVmzTWnetw=="
+        crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <!-- <script src="https://unpkg.com/kaplay@4000.0.0-alpha.22/dist/kaplay.js"></script> -->
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            font-size: 0.8em;
+            margin: 0;
+            width: 100%;
+            height: fit-content;
+        }
+
+        #main_cont {
+            margin: 0 auto;
+            width: 400px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            border-radius: 7px;
+            background-color: aqua;
+        }
+
+        canvas {
+            margin: 0 auto;
+        }
+
+        #error {
+            margin: 0 auto;
+            width: 400px;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            border-radius: 7px;
+            background-color: rgb(185, 185, 185);
+            padding: 5px;
+        }
+
+        #ignore_btn {
+            background-color: rgb(184, 48, 48);
+        }
+
+        .stylized-button {
+            color: white;
+            padding: 3px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s ease, transform 0.2s ease;
+        }
+
+        .stylized-button:hover {
+            transform: scale(1.05);
+        }
+
+        .stylized-button:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="error">
+        <div>
+            <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <div id="error_msg">
+            The AI did not generate the expected output. Please swipe or regenerate. If this is the intro, you
+            should ignore this.
+        </div>
+        <button class="stylized-button" id="ignore_btn">Ignore</button>
+    </div>
+    <div id="main_cont"></div>
+
+    <script>
+        const main_cont = document.getElementById("main_cont")
+        // const game = document.querySelector("canvas")
+
+
+        const error = document.getElementById("error")
+        function initError() {
+            const error_msg = document.getElementById("error_msg")
+            const errorIgnoreBtn = document.getElementById("ignore_btn")
+            errorIgnoreBtn.addEventListener("click", function () {
+                main_cont.style.display = "flex"
+                error.style.display = "none"
+            })
+        }
+
+
+        let chatMessages
+        let input
+        async function loadAIReply() {
+            chatMessages = await getChatMessages('{{lastMessageId}}', { include_swipes: true })[0]
+            input = chatMessages.swipes[chatMessages.swipe_id]
+            const regexInput = /<result>([\S\s](?!<result>))+?<\/result>/i
+            input = regexInput.test(input) ? (input.match(regexInput))[0] : ""
+        }
+
+
+        let toJB = ""
+        let gameOver
+        let aiMesChanged
+        let userMesEdited
+        let currSwipeId
+        let expectingOutputOnId
+        let chatData
+        let chatDataHist
+        let toUserProcess = {}
+        function loadChatData() {
+            //with history
+            chatDataHist = getVariables().chatDataHist == null ? null : JSON.parse(getVariables().chatDataHist)
+            chatData = chatDataHist == null ? null : chatDataHist[chatMessages.message_id - 1]
+
+            //without history
+            // chatData = getVariables().chatData == null ? null : JSON.parse[getVariables().chatData]
+
+            if (chatData == null) {
+                chatData = {}
+                chatDataHist = {}
+                gameOver = false
+                aiMesChanged = false
+                userMesEdited = false
+                expectingOutputOnId = -1
+                currSwipeId = 0
+            }
+            else {
+                gameOver = chatData.gameOver
+                aiMesChanged = chatData.aiMesChanged
+                expectingOutputOnId = chatData.expectingOutputOnId
+            }
+        }
+
+
+        async function saveData() {
+            chatData.gameOver = gameOver
+            chatData.aiMesChanged = aiMesChanged
+            chatData.userMesEdited = false
+            chatData.toUserProcess = toUserProcess
+            chatData.currSwipeId = currSwipeId
+
+            //with history
+            chatDataHist[chatMessages.message_id] = chatData
+            await triggerSlash(`/setvar key=chatDataHist ${JSON.stringify(chatDataHist)}`)
+
+            //without history
+            // await triggerSlash(`/setvar key=chatData ${JSON.stringify(chatData)}`)
+        }
+
+
+        function verifyInputs(toVerify) {
+            if (gameOver) {
+                main_cont.parentNode.removeChild(main_cont)
+                return false
+            }
+
+            const mesId = chatMessages.message_id
+
+            if (expectingOutputOnId === mesId && input == "") {
+                main_cont.style.display = "none"
+                error.style.display = "flex"
+                return false
+            }
+
+            for (const element of toVerify) {
+                if (expectingOutputOnId === mesId && element == "") {
+                    main_cont.style.display = "none"
+                    error.style.display = "flex"
+                    return false
+                }
+            }
+
+            if (mesId === 0 || expectingOutputOnId != mesId) {
+                main_cont.style.display = "none"
+                error.style.display = "none"
+            }
+
+            return true
+        }
+
+
+        async function handleSwipe() {
+            const newGenSwipes = await getChatMessages('{{lastMessageId}}', { include_swipes: true })[0]
+            if (currSwipeId !== newGenSwipes.swipe_id) {
+                const swipeGen = newGenSwipes.swipes[newGenSwipes.swipe_id]
+                if (swipeGen === "...") {
+                    await saveData()
+                    return true
+                }
+                input = swipeGen
+                currSwipeId = newGenSwipes.swipe_id
+                aiMesChanged = false
+                return false
+            }
+        }
+
+
+        //for AI message manipulation
+        async function modifyAIMes(msg, origMsg) {
+            if (aiMesChanged === false) {
+                aiMesChanged = true
+                await saveData()
+
+                const regexAlreadyModified = /<details>\s*<summary>Original<\/summary>/i
+                if (regexAlreadyModified.test(msg)) {
+                    return
+                }
+
+                const toMsg = `${msg}
+
+<hr id="hide">
+
+<details><summary>Original</summary>
+${origMsg}
+</details>`
+                await setChatMessages([{ message_id: '{{lastMessageId}}', message: toMsg }], { refresh: "affected" })
+            }
+        }
+
+
+        //main
+        document.addEventListener("DOMContentLoaded", async function () {
+            initError()
+            await loadAIReply()
+            loadChatData()
+
+            //intro handler - for multi intro cards
+            if (chatMessages.message_id === 0) {
+
+            }
+
+            //regexes here
+            const regexVar = /regex/i
+            const toVer = regexVar.test(input) ? input.match(regexVar)[0] : ""
+
+            const toVerify = []
+            if (verifyInputs(toVerify) === false) {
+                await saveData()
+                return
+            }
+
+            if (await handleSwipe()) return
+
+
+            //main func start here
+
+
+            prepToUserProcess()
+            await updateJB()
+            saveData()
+        })
+
+
+        function prepToUserProcess() {
+            //process stuff to be updated on user side
+
+        }
+
+
+        async function updateJB() {
+            await insertOrAssignVariables({ jbout: toJB })
+            toJB = ""
+        }
+
+    </script>
+</body>
+
+</html>
+```

@@ -1,0 +1,2199 @@
+{{match}}
+
+```html
+<!DOCTYPE html>
+<html>
+
+<head>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css"
+        integrity="sha512-2SwdPD6INVrV/lHTZbO2nodKhrnDdJK9/kg2XD1r9uGqPo1cUbujc+IYdlYdEErWNu69gVcYgdxlmVmzTWnetw=="
+        crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <!-- <script src="https://unpkg.com/kaplay@4000.0.0-alpha.22/dist/kaplay.js"></script> -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3-cloud/1.2.5/d3.layout.cloud.js"></script>
+    <script src="https://d3js.org/d3.v6.js"></script>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            font-size: 0.8em;
+            margin: 0;
+            width: 100%;
+            height: fit-content;
+        }
+
+        #main_cont {
+            margin: 0 auto;
+            width: fit-content;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            border-radius: 7px;
+            background-color: rgb(226, 229, 247);
+            padding: 5px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        canvas {
+            margin: 0 auto;
+        }
+
+        #error {
+            margin: 0 auto;
+            width: 400px;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            border-radius: 7px;
+            background-color: rgb(185, 185, 185);
+            padding: 5px;
+        }
+
+        #ignore_btn {
+            background-color: rgb(184, 48, 48);
+        }
+
+        .stylized-button {
+            color: white;
+            padding: 3px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s ease, transform 0.2s ease;
+        }
+
+        .stylized-button:hover {
+            transform: scale(1.05);
+        }
+
+        .stylized-button:active {
+            transform: scale(0.95);
+        }
+
+        .title {
+            text-anchor: middle;
+        }
+
+        #wordcloudBtn {
+            background-color: darkcyan;
+            padding: 5px;
+        }
+
+        #wordcloud {
+            display: flex;
+            justify-content: center;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="error">
+        <div>
+            <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <div id="error_msg">
+            The AI did not generate the expected output. Please swipe or regenerate. If this is the intro, you
+            should ignore this.
+        </div>
+        <button class="stylized-button" id="ignore_btn">Ignore</button>
+    </div>
+    <div id="main_cont">
+        <div id="graph"></div>
+        <button class="stylized-button" id="wordcloudBtn">Wordcloud</button>
+        <div id="wordcloud"></div>
+    </div>
+
+    <script>
+        const main_cont = document.getElementById("main_cont")
+        const wordcloudBtn = document.getElementById("wordcloudBtn")
+
+
+        const error = document.getElementById("error")
+        function initError() {
+            const error_msg = document.getElementById("error_msg")
+            const errorIgnoreBtn = document.getElementById("ignore_btn")
+            errorIgnoreBtn.addEventListener("click", function () {
+                main_cont.style.display = "flex"
+                error.style.display = "none"
+            })
+        }
+
+
+        let chatMessages
+        let input
+        async function loadAIReply() {
+            chatMessages = await getChatMessages('{{lastMessageId}}', { include_swipes: true })[0]
+            input = chatMessages.swipes[chatMessages.swipe_id]
+            const regexInput = /<graph>([\S\s](?!<graph>))+?<\/graph>/i
+            input = regexInput.test(input) ? (input.match(regexInput))[0] : ""
+        }
+
+
+        function verifyInputs(toVerify) {
+            if (chatMessages.message_id === 0) {
+                return true
+            }
+
+            for (const element of toVerify) {
+                if (element == "") {
+                    main_cont.style.display = "none"
+                    error.style.display = "flex"
+                    return false
+                }
+            }
+
+            return true
+        }
+
+
+        //main
+        document.addEventListener("DOMContentLoaded", async function () {
+            initError()
+            await loadAIReply()
+
+            //regexes here
+            const regexTitle = /(?<=Title:\s+)[^\n]+?(?=\s+Chart:)/i
+            const title = regexTitle.test(input) ? input.match(regexTitle)[0] : ""
+
+            const regexGraph = /(?<=Chart:\s+)[^\n]+?(?=\s+CSV data:)/i
+            const graph = regexGraph.test(input) ? input.match(regexGraph)[0] : ""
+
+            const regexData = /(?<=CSV data:\s+)[\S\s]+?(?=\s+<\/graph>)/i
+            const data = regexData.test(input) ? input.match(regexData)[0] : ""
+
+            const toVerify = [title, graph, data]
+            if (verifyInputs(toVerify) === false) {
+                return
+            }
+
+            //main func start here
+            try {
+                switch (graph) {
+                    case "heatmap":
+                        drawHeatmap(data, title)
+                        break
+                    case "scatter plot":
+                        drawScatterPlot(data, title)
+                        break
+                    case "barplot":
+                        drawBarPlot(data, title)
+                        break
+                    case "pie chart":
+                        drawPieChart(data, title)
+                        break
+                    case "line chart":
+                        drawLineChart(data, title)
+                        break
+                    case "network graph":
+                        drawNetwork(data, title)
+                        break
+                    case "colored bubble plot":
+                        drawColoredBubblePlot(data, title)
+                        break
+                    case "radar chart":
+                        drawRadarChart(data, title)
+                        break
+                    case "2D spectrum graph":
+                        draw2DSpectrumGraph(data, title)
+                        break
+                    default:
+                        console.error("Error on selecting chart")
+                }
+            }
+            catch (e) {
+                console.error("Error on generating graph: " + e)
+                main_cont.style.display = "none"
+                error.style.display = "flex"
+            }
+
+            //wordcloud
+            wordcloudBtn.addEventListener("click", function () {
+                graphWordcloud()
+                wordcloudBtn.style.visibility = "hidden"
+            })
+        })
+
+
+        function csvToJson(csv) {
+            const lines = csv.split('\n');
+            const headers = lines[0].split(',');
+            const jsonResult = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                const currentLine = lines[i].split(',');
+                const jsonObject = {};
+
+                headers.forEach((header, index) => {
+                    if (isNaN(currentLine[index])) {
+                        jsonObject[header] = currentLine[index]
+                    }
+                    else {
+                        jsonObject[header] = Number.isInteger(currentLine[index]) ? parseInt(currentLine[index]) : parseFloat(currentLine[index])
+                    }
+                });
+
+                jsonResult.push(jsonObject);
+            }
+            return jsonResult;
+        }
+
+
+        function csvToJsonRadarChart(csvData) {
+            const rows = csvData.trim().split('\n');
+            const headers = rows[0].split(',').slice(1); // Exclude 'Axis'
+            const axes = rows.slice(1).map(row => row.split(',')[0]); // First column
+            const jsonData = headers.map(() => []);
+
+            for (let i = 1; i < rows.length; i++) {
+                const values = rows[i].split(',').slice(1); // Exclude 'Axis'
+                for (let j = 0; j < headers.length; j++) {
+                    jsonData[j].push({
+                        axis: axes[i - 1],
+                        value: parseFloat(values[j])
+                    });
+                }
+            }
+
+            return jsonData;
+        }
+
+
+        function csvToJsonNetworkGraph(csvData) {
+            const regexNodes = /(?<=Nodes:\s+)[\S\s]+?(?=\s+Links:)/i
+            const nodesData = regexNodes.test(csvData) ? csvData.match(regexNodes)[0] : ""
+
+            const regexLinks = /(?<=Links:\s+)[\S\s]+/i
+            const linksData = regexLinks.test(csvData) ? csvData.match(regexLinks)[0] : ""
+
+            const nodesRows = nodesData.trim().split('\n');
+            const nodes = [];
+
+            for (let i = 1; i < nodesRows.length; i++) {
+                const [id, name] = nodesRows[i].split(',');
+                nodes.push({ id: id.trim(), name: name.trim() });
+            }
+
+            const linksRows = linksData.trim().split('\n');
+            const links = [];
+
+            for (let i = 1; i < linksRows.length; i++) {
+                const [source, target] = linksRows[i].split(',');
+                links.push({ source: source.trim(), target: target.trim() });
+            }
+
+            return {
+                nodes: nodes,
+                links: links
+            };
+        }
+
+
+        /*****************************************************************
+        credits: The D3.js Graph Gallery - https://d3-graph-gallery.com
+        *****************************************************************/
+
+        const MESSAGE_LIMIT = 100
+        const WORD_LIMIT = 100
+        const SIZE = 2
+        const WORD_SIZE_CAP = 80
+        async function getWordCount() {
+            let range = parseInt("{{lastMessageId}}") - MESSAGE_LIMIT
+            if (range < 0) {
+                range = "0-{{lastMessageId}}"
+            }
+            else {
+                range = `${range}-{{lastMessageId}}`
+            }
+
+            const messages = await getChatMessages(range);
+            const wordCount = {}
+            messages.forEach(mes => {
+                const str = mes.message
+                const cleanedStr = str.replace(/[.,/#!$%^&*;:{}="\_`~()]/g, "").toLowerCase();
+                const words = cleanedStr.split(/\s+/);
+
+                words.forEach(word => {
+                    if (word) {
+                        wordCount[word] = (wordCount[word] || 0) + 1;
+                    }
+                });
+            });
+
+            let countedWords = Object.keys(wordCount).map(word => ({
+                word: word,
+                size: wordCount[word]
+            }));
+
+            countedWords = countedWords.filter(item => !stopWords.has(item.word));
+            countedWords = countedWords.filter(item => /^\d+$/.test(item.word) === false)
+            countedWords = countedWords.sort((a, b) => b.size - a.size).slice(0, WORD_LIMIT);
+            
+            let toSizeMult = 1
+            if(countedWords[0].size <= WORD_SIZE_CAP * 0.8) {
+                toSizeMult = WORD_SIZE_CAP / countedWords[0].size
+            }
+            
+            countedWords.forEach(w => {
+                w.size = w.size * SIZE >= WORD_SIZE_CAP ? WORD_SIZE_CAP : w.size * SIZE * toSizeMult
+            });
+
+            return countedWords
+        }
+
+
+        async function graphWordcloud() {
+            const myWords = await getWordCount()
+
+            // Set the dimensions and margins of the graph
+            const margin = { top: 10, right: 10, bottom: 10, left: 10 },
+                width = 450 - margin.left - margin.right,
+                height = 450 - margin.top - margin.bottom;
+
+            // Append the svg object to the body of the page
+            const svg = d3.select("#wordcloud").append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            // Constructs a new cloud layout instance
+            const layout = d3.layout.cloud()
+                .size([width, height])
+                .words(myWords.map(d => ({ text: d.word, size: d.size })))
+                .padding(5)        // Space between words
+                .rotate(() => ~~(Math.random() * 2) * 90)
+                .fontSize(d => d.size)      // Font size of words
+                .on("end", draw)
+
+            layout.start();
+
+            // This function takes the output of 'layout' above and draws the words
+            function draw(words) {
+                svg.append("g")
+                    .attr("transform", `translate(${layout.size()[0] / 2},${layout.size()[1] / 2})`)
+                    .selectAll("text")
+                    .data(words)
+                    .enter().append("text")
+                    .style("font-size", d => `${d.size}px`)
+                    .style("fill", "#69b3a2")
+                    .attr("text-anchor", "middle")
+                    .style("font-family", "Impact")
+                    .attr("transform", d => `translate(${d.x},${d.y})rotate(${d.rotate})`)
+                    .text(d => d.text);
+            }
+        }
+
+
+        function csvToJson2DSpectrumGraph(csvData) {
+            const regexFilter = /(?<=Right:\s+[\S\s]+?)x,y,name[\S\s]+?(?=$)/i
+            const csvFin = regexFilter.test(csvData) ? csvData.match(regexFilter)[0] : ""
+            return csvToJson(csvFin)
+        }
+
+
+        function draw2DSpectrumGraph(csvData, title) {
+            const regexTopLbl = /(?<=Top:\s+)[^\n]+(?=\s+Bottom:)/i
+            const topLabel = regexTopLbl.test(csvData) ? csvData.match(regexTopLbl)[0] : "Top Label"
+            const regexBottomLbl = /(?<=Bottom:\s+)[^\n]+(?=\s+Left:)/i
+            const bottomLabel = regexBottomLbl.test(csvData) ? csvData.match(regexBottomLbl)[0] : "Bottom Label"
+            const regexLeftLbl = /(?<=Left:\s+)[^\n]+(?=\s+Right:)/i
+            const leftLabel = regexLeftLbl.test(csvData) ? csvData.match(regexLeftLbl)[0] : "Left Label"
+            const regexRightLbl = /(?<=Right:\s+)[^\n]+(?=\s+x,y,name)/i
+            const rightLabel = regexRightLbl.test(csvData) ? csvData.match(regexRightLbl)[0] : "Right Label"
+
+            const data = csvToJson2DSpectrumGraph(csvData)
+
+            const margin = { top: 50, right: 30, bottom: 30, left: 30 },
+                width = 450 - margin.left - margin.right,
+                height = 450 - margin.top - margin.bottom;
+
+            const g = d3.select("#graph")
+                .append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            // Add a title to the SVG
+            g.append("text")
+                .attr("class", "title")
+                .attr("x", width / 2) // Center the title
+                .attr("y", -30) // Position from the top
+                .text(title);
+
+            const xScale = d3.scaleLinear()
+                .domain([-1, 1])
+                .range([0, width]);
+
+            const yScale = d3.scaleLinear()
+                .domain([-1, 1])
+                .range([height, 0]);
+
+            g.append("g")
+                .attr("class", "x-axis")
+                .attr("transform", `translate(0, ${height / 2})`)
+                .call(d3.axisBottom(xScale).ticks(0));
+
+            g.append("g")
+                .attr("class", "y-axis")
+                .attr("transform", `translate(${width / 2}, 0)`)
+                .call(d3.axisLeft(yScale).ticks(0));
+
+            // Add axis labels for ends
+            g.append("text") // Top label
+                .attr("x", width / 2)
+                .attr("y", -10)
+                .attr("text-anchor", "middle")
+                .style("font-size", "10px")
+                .text(topLabel);
+
+            g.append("text") // Bottom label
+                .attr("x", width / 2)
+                .attr("y", height + 20)
+                .attr("text-anchor", "middle")
+                .style("font-size", "10px")
+                .text(bottomLabel);
+
+            g.append("text") // Left label
+                .attr("x", 0)
+                .attr("y", height / 2)
+                .attr("text-anchor", "middle")
+                .attr("transform", "rotate(-90, -10," + (height / 2) + ")")
+                .style("font-size", "10px")
+                .text(leftLabel);
+
+            g.append("text") // Right label
+                .attr("x", width + 10)
+                .attr("y", height / 2)
+                .attr("text-anchor", "middle")
+                .attr("transform", "rotate(90, " + (width + 10) + "," + (height / 2) + ")")
+                .style("font-size", "10px")
+                .text(rightLabel);
+
+            //tooltip
+            // create a tooltip
+            const tooltip = d3.select("#graph")
+                .append("div")
+                .style("opacity", 0)
+                .attr("class", "tooltip")
+                .style("background-color", "white")
+                .style("border", "solid")
+                .style("border-width", "2px")
+                .style("border-radius", "5px")
+                .style("padding", "5px")
+
+            // Three function that change the tooltip when user hover / move / leave a cell
+            const mouseover = function (event, d) {
+                tooltip.style("opacity", 1)
+            }
+            const mousemove = function (event, d) {
+                tooltip
+                    .html(d.name)
+                    .style("left", (event.x + 70) + "px")
+                    .style("top", event.y + "px")
+            }
+            const mouseleave = function (d) {
+                tooltip.style("opacity", 0)
+            }
+
+            g.selectAll(".dot")
+                .data(data)
+                .enter().append("circle")
+                .attr("class", "dot")
+                .attr("cx", d => xScale(d.x))
+                .attr("cy", d => yScale(d.y))
+                .attr("r", 10)
+                .style("fill", "#69b3a2")
+                .on("mouseover", mouseover)
+                .on("mousemove", mousemove)
+                .on("mouseleave", mouseleave)
+        }
+
+
+        function drawHeatmap(csvData, title) {
+            const data = csvToJson(csvData)
+
+            const margin = { top: 30, right: 30, bottom: 30, left: 50 },
+                width = 450 - margin.left - margin.right,
+                height = 450 - margin.top - margin.bottom;
+
+            const svg = d3.select("#graph")
+                .append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            // Add a title to the SVG
+            svg.append("text")
+                .attr("class", "title")
+                .attr("x", width / 2) // Center the title
+                .attr("y", -15) // Position from the top
+                .text(title);
+
+            // Labels of row and columns
+            const myGroups = data.map(e => e.group)
+            const myVars = data.map(e => e.name)
+
+            // Build X scales and axis:
+            const x = d3.scaleBand()
+                .range([0, width])
+                .domain(myGroups)
+                .padding(0.01);
+            svg.append("g")
+                .attr("transform", `translate(0, ${height})`)
+                .call(d3.axisBottom(x))
+
+            // Build X scales and axis:
+            const y = d3.scaleBand()
+                .range([height, 0])
+                .domain(myVars)
+                .padding(0.01);
+            svg.append("g")
+                .call(d3.axisLeft(y));
+
+            // Build color scale
+            const myColor = d3.scaleLinear()
+                .range(["blue", "red"])
+                .domain([d3.min(data, d => d.val - 1), d3.max(data, d => d.val + 1)])
+
+            //Read the data
+
+            // create a tooltip
+            const tooltip = d3.select("#graph")
+                .append("div")
+                .style("opacity", 0)
+                .attr("class", "tooltip")
+                .style("background-color", "white")
+                .style("border", "solid")
+                .style("border-width", "2px")
+                .style("border-radius", "5px")
+                .style("padding", "5px")
+
+            // Three function that change the tooltip when user hover / move / leave a cell
+            const mouseover = function (event, d) {
+                tooltip.style("opacity", 1)
+            }
+            const mousemove = function (event, d) {
+                tooltip
+                    .html("Val: " + d.val)
+                    .style("left", (event.x + 70) + "px")
+                    .style("top", event.y + "px")
+            }
+            const mouseleave = function (d) {
+                tooltip.style("opacity", 0)
+            }
+
+            // add the squares
+            svg.selectAll()
+                .data(data, function (d) { return d.group + ':' + d.name; })
+                .enter()
+                .append("rect")
+                .attr("x", function (d) { return x(d.group) })
+                .attr("y", function (d) { return y(d.name) })
+                .attr("width", x.bandwidth())
+                .attr("height", y.bandwidth())
+                .style("fill", function (d) { return myColor(d.val) })
+                .on("mouseover", mouseover)
+                .on("mousemove", mousemove)
+                .on("mouseleave", mouseleave)
+        }
+
+
+        function drawScatterPlot(csvData, title) {
+            const data = csvToJson(csvData)
+
+            const margin = { top: 30, right: 30, bottom: 30, left: 60 },
+                width = 460 - margin.left - margin.right,
+                height = 400 - margin.top - margin.bottom;
+
+            // append the svg object to the body of the page
+            const svg = d3.select("#graph")
+                .append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            // Add a title to the SVG
+            svg.append("text")
+                .attr("class", "title")
+                .attr("x", width / 2) // Center the title
+                .attr("y", -15) // Position from the top
+                .text(title);
+
+            // Add X axis
+            const x = d3.scaleLinear()
+                .domain([d3.min(data, d => d.x - 1), d3.max(data, d => d.x + 1)])
+                .range([0, width]);
+            svg.append("g")
+                .attr("transform", "translate(0," + height + ")")
+                .call(d3.axisBottom(x));
+            // Add Y axis
+            const y = d3.scaleLinear()
+                .domain([d3.min(data, d => d.y - 1), d3.max(data, d => d.y + 1)])
+                .range([height, 0]);
+            svg.append("g")
+                .call(d3.axisLeft(y));
+
+            // Add the points
+            svg
+                .append("g")
+                .selectAll("dot")
+                .data(data)
+                .join("circle")
+                .attr("cx", d => x(d.x))
+                .attr("cy", d => y(d.y))
+                .attr("r", 5)
+                .attr("fill", "#69b3a2")
+        }
+
+
+        function drawBarPlot(csvData, title) {
+            const data = csvToJson(csvData)
+
+            const margin = { top: 30, right: 30, bottom: 70, left: 60 },
+                width = 460 - margin.left - margin.right,
+                height = 400 - margin.top - margin.bottom;
+
+            // append the svg object to the body of the page
+            const svg = d3.select("#graph")
+                .append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            // Add a title to the SVG
+            svg.append("text")
+                .attr("class", "title")
+                .attr("x", width / 2) // Center the title
+                .attr("y", -15) // Position from the top
+                .text(title);
+
+            // X axis
+            const x = d3.scaleBand()
+                .range([0, width])
+                .domain(data.map(d => d.name))
+                .padding(0.2);
+            svg.append("g")
+                .attr("transform", `translate(0, ${height})`)
+                .call(d3.axisBottom(x))
+                .selectAll("text")
+                .attr("transform", "translate(-10,0)rotate(-45)")
+                .style("text-anchor", "end");
+
+            // Add Y axis
+            const y = d3.scaleLinear()
+                .domain([d3.min(data, d => d.val - 1), d3.max(data, d => d.val + 1)])
+                .range([height, 0]);
+            svg.append("g")
+                .call(d3.axisLeft(y));
+
+            // Bars
+            svg.selectAll("mybar")
+                .data(data)
+                .join("rect")
+                .attr("x", d => x(d.name))
+                .attr("y", d => y(d.val))
+                .attr("width", x.bandwidth())
+                .attr("height", d => height - y(d.val))
+                .attr("fill", "#69b3a2")
+        }
+
+
+        function drawPieChart(csvData, title) {
+            const fData = csvToJson(csvData)
+
+            const width = 450,
+                height = 450,
+                margin = 50;
+
+            // The radius of the pieplot is half the width or half the height (smallest one). I subtract a bit of margin.
+            const radius = Math.min(width, height) / 2 - margin
+
+            // append the svg object to the div called 'my_dataviz'
+            const svg = d3.select("#graph")
+                .append("svg")
+                .attr("width", width)
+                .attr("height", height)
+                .append("g")
+                .attr("transform", `translate(${width / 2},${height / 2})`);
+
+            // Add a title to the SVG
+            svg.append("text")
+                .attr("class", "title")
+                .attr("x", svg.attr("width")) // Center the title
+                .attr("y", -height / 2 + 20) // Position from the top
+                .text(title);
+
+            const data = fData.reduce((accumulator, current) => {
+                accumulator[current.name] = current.val;
+                return accumulator;
+            }, {});
+
+            // set the color scale
+            const color = d3.scaleOrdinal()
+                .domain(Object.keys(data))
+                .range(d3.schemeDark2);
+
+            // Compute the position of each group on the pie:
+            const pie = d3.pie()
+                .sort(null) // Do not sort group by size
+                .value(d => d[1])
+            const data_ready = pie(Object.entries(data))
+
+            // The arc generator
+            const arc = d3.arc()
+                .innerRadius(radius * 0.5)         // This is the size of the donut hole
+                .outerRadius(radius * 0.8)
+
+            // Another arc that won't be drawn. Just for labels positioning
+            const outerArc = d3.arc()
+                .innerRadius(radius * 0.9)
+                .outerRadius(radius * 0.9)
+
+            // Build the pie chart: Basically, each part of the pie is a path that we build using the arc function.
+            svg
+                .selectAll('allSlices')
+                .data(data_ready)
+                .join('path')
+                .attr('d', arc)
+                .attr('fill', d => color(d.data[1]))
+                .attr("stroke", "white")
+                .style("stroke-width", "2px")
+                .style("opacity", 0.7)
+
+            // Add the polylines between chart and labels:
+            svg
+                .selectAll('allPolylines')
+                .data(data_ready)
+                .join('polyline')
+                .attr("stroke", "black")
+                .style("fill", "none")
+                .attr("stroke-width", 1)
+                .attr('points', function (d) {
+                    const posA = arc.centroid(d) // line insertion in the slice
+                    const posB = outerArc.centroid(d) // line break: we use the other arc generator that has been built only for that
+                    const posC = outerArc.centroid(d); // Label position = almost the same as posB
+                    const midangle = d.startAngle + (d.endAngle - d.startAngle) / 2 // we need the angle to see if the X position will be at the extreme right or extreme left
+                    posC[0] = radius * 0.95 * (midangle < Math.PI ? 1 : -1); // multiply by 1 or -1 to put it on the right or on the left
+                    return [posA, posB, posC]
+                })
+
+            // Add the polylines between chart and labels:
+            svg
+                .selectAll('allLabels')
+                .data(data_ready)
+                .join('text')
+                .text(d => d.data[0])
+                .attr('transform', function (d) {
+                    const pos = outerArc.centroid(d);
+                    const midangle = d.startAngle + (d.endAngle - d.startAngle) / 2
+                    pos[0] = radius * 0.99 * (midangle < Math.PI ? 1 : -1);
+                    return `translate(${pos})`;
+                })
+                .style('text-anchor', function (d) {
+                    const midangle = d.startAngle + (d.endAngle - d.startAngle) / 2
+                    return (midangle < Math.PI ? 'start' : 'end')
+                })
+        }
+
+
+        function drawLineChart(csvData, title) {
+            const data = csvToJson(csvData)
+
+            var margin = { top: 30, right: 30, bottom: 30, left: 60 },
+                width = 460 - margin.left - margin.right,
+                height = 400 - margin.top - margin.bottom;
+
+            // append the svg object to the body of the page
+            var svg = d3.select("#graph")
+                .append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform",
+                    "translate(" + margin.left + "," + margin.top + ")");
+
+            // Add a title to the SVG
+            svg.append("text")
+                .attr("class", "title")
+                .attr("x", width / 2) // Center the title
+                .attr("y", -15) // Position from the top
+                .text(title);
+
+            // Add X axis --> it is a date format
+            var x = d3.scaleLinear()
+                .domain([d3.min(data, d => d.x - 1), d3.max(data, d => d.x + 1)])
+                .range([0, width]);
+            svg.append("g")
+                .attr("transform", "translate(0," + height + ")")
+                .call(d3.axisBottom(x));
+
+            // Add Y axis
+            var y = d3.scaleLinear()
+                .domain([d3.min(data, d => d.y - 1), d3.max(data, d => d.y + 1)])
+                .range([height, 0]);
+            svg.append("g")
+                .call(d3.axisLeft(y));
+
+            // Add the area
+            svg.append("path")
+                .datum(data)
+                .attr("fill", "#cce5df")
+                .attr("stroke", "#69b3a2")
+                .attr("stroke-width", 1.5)
+                .attr("d", d3.area()
+                    .x(function (d) { return x(d.x) })
+                    .y0(y(d3.min(data, d => d.y)))
+                    .y1(function (d) { return y(d.y) })
+                )
+        }
+
+
+        function drawNetwork(csvData, title) {
+            const data = csvToJsonNetworkGraph(csvData)
+
+            const margin = { top: 10, right: 30, bottom: 30, left: 40 },
+                width = 400 - margin.left - margin.right,
+                height = 400 - margin.top - margin.bottom;
+
+            // append the svg object to the body of the page
+            const svg = d3.select("#graph")
+                .append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform",
+                    `translate(${margin.left}, ${margin.top})`);
+
+            // Add a title to the SVG
+            svg.append("text")
+                .attr("class", "title")
+                .attr("x", width / 2) // Center the title
+                .attr("y", 10) // Position from the top
+                .text(title);
+
+            const tooltip = d3.select("#graph")
+                .append("div")
+                .style("opacity", 0)
+                .attr("class", "tooltip")
+                .style("background-color", "black")
+                .style("border-radius", "5px")
+                .style("padding", "10px")
+                .style("color", "white")
+            // -2- Create 3 functions to show / update (when mouse move but stay on same circle) / hide the tooltip
+            const showTooltip = function (event, d) {
+                tooltip
+                    .transition()
+                    .duration(200)
+                tooltip
+                    .style("opacity", 1)
+                    .html("Name: " + d.name)
+                    .style("left", (event.x) / 2 + "px")
+                    .style("bottom", (event.y) / 2 + 30 + "px")
+            }
+            const hideTooltip = function (event, d) {
+                tooltip
+                    .style("opacity", 0)
+            }
+
+            // Initialize the links
+            const link = svg
+                .selectAll("line")
+                .data(data.links)
+                .join("line")
+                .style("stroke", "#aaa")
+
+            // Initialize the nodes
+            const node = svg
+                .selectAll("circle")
+                .data(data.nodes)
+                .join("circle")
+                .attr("r", 20)
+                .style("fill", "#69b3a2")
+                .on("mouseover", showTooltip)
+                .on("mouseleave", hideTooltip)
+
+            // Let's list the force we wanna apply on the network
+            const simulation = d3.forceSimulation(data.nodes)                 // Force algorithm is applied to data.nodes
+                .force("link", d3.forceLink()                               // This force provides links between nodes
+                    .id(function (d) { return d.id; })                     // This provide  the id of a node
+                    .links(data.links)                                    // and this the list of links
+                )
+                .force("charge", d3.forceManyBody().strength(-400))         // This adds repulsion between nodes. Play with the -400 for the repulsion strength
+                .force("center", d3.forceCenter(width / 2, height / 2))     // This force attracts nodes to the center of the svg area
+                .on("end", ticked);
+
+            // This function is run at each iteration of the force algorithm, updating the nodes position.
+            function ticked() {
+                link
+                    .attr("x1", function (d) { return d.source.x; })
+                    .attr("y1", function (d) { return d.source.y; })
+                    .attr("x2", function (d) { return d.target.x; })
+                    .attr("y2", function (d) { return d.target.y; });
+
+                node
+                    .attr("cx", function (d) { return d.x + 6; })
+                    .attr("cy", function (d) { return d.y - 6; });
+            }
+        }
+
+
+        function drawColoredBubblePlot(csvData, title) {
+            const data = csvToJson(csvData)
+
+            const margin = { top: 30, right: 20, bottom: 30, left: 50 },
+                width = 500 - margin.left - margin.right,
+                height = 420 - margin.top - margin.bottom;
+
+            // append the svg object to the body of the page
+            const svg = d3.select("#graph")
+                .append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            // Add a title to the SVG
+            svg.append("text")
+                .attr("class", "title")
+                .attr("x", width / 2) // Center the title
+                .attr("y", -15) // Position from the top
+                .text(title);
+
+            // Add X axis
+            const x = d3.scaleLinear()
+                .domain([d3.min(data, d => d.x - 1), d3.max(data, d => d.x + 1)])
+                .range([0, width]);
+            svg.append("g")
+                .attr("transform", `translate(0, ${height})`)
+                .call(d3.axisBottom(x));
+
+            // Add Y axis
+            const y = d3.scaleLinear()
+                .domain([d3.min(data, d => d.y - 1), d3.max(data, d => d.y + 1)])
+                .range([height, 0]);
+            svg.append("g")
+                .call(d3.axisLeft(y));
+
+            // Add a scale for bubble size
+            const z = d3.scaleLinear()
+                .domain([0, d3.max(data, d => d.r)])
+                .range([1, 50]);
+
+            // -1- Create a tooltip div that is hidden by default:
+            const tooltip = d3.select("#graph")
+                .append("div")
+                .style("opacity", 0)
+                .attr("class", "tooltip")
+                .style("background-color", "black")
+                .style("border-radius", "5px")
+                .style("padding", "10px")
+                .style("color", "white")
+
+            // -2- Create 3 functions to show / update (when mouse move but stay on same circle) / hide the tooltip
+            const showTooltip = function (event, d) {
+                tooltip
+                    .transition()
+                    .duration(200)
+                tooltip
+                    .style("opacity", 1)
+                    .html("Name: " + d.name)
+                    .style("left", (event.x) / 2 + "px")
+                    .style("top", (event.y) / 2 + 30 + "px")
+            }
+            const hideTooltip = function (event, d) {
+                tooltip
+                    .style("opacity", 0)
+            }
+
+            // Add dots
+            svg.append('g')
+                .selectAll("dot")
+                .data(data)
+                .join("circle")
+                .attr("class", "bubbles")
+                .attr("cx", d => x(d.x))
+                .attr("cy", d => y(d.y))
+                .attr("r", d => z(d.r))
+                .style("fill", d => d.c)
+                // -3- Trigger the functions
+                .on("mouseover", showTooltip)
+                .on("mouseleave", hideTooltip)
+        }
+
+
+        /******************************************************************************
+        credits: Radar Chart by "Nadieh Bremer | Visual Cinnamon (VisualCinnamon.com)" 
+        ******************************************************************************/
+        function drawRadarChart(csvData, title) {
+            const data = csvToJsonRadarChart(csvData)
+
+            var margin = { top: 70, right: 70, bottom: 70, left: 70 },
+                width = Math.min(400, window.innerWidth - 10) - margin.left - margin.right,
+                // height = Math.min(width, window.innerHeight - margin.top - margin.bottom - 20);
+                height = width
+
+            ////////////////////////////////////////////////////////////// 
+            //////////////////// Draw the Chart ////////////////////////// 
+            ////////////////////////////////////////////////////////////// 
+
+            var color = d3.scaleOrdinal()
+                .range(["#EDC951", "#CC333F", "#00A0B0"]);
+
+            var radarChartOptions = {
+                w: width,
+                h: height,
+                margin: margin,
+                maxValue: 0.5,
+                levels: 5,
+                roundStrokes: true,
+                color: color
+            };
+            //Call function to draw the Radar chart
+            RadarChart("#graph", data, radarChartOptions);
+
+            function RadarChart(id, data, options) {
+                var cfg = {
+                    w: 600,				//Width of the circle
+                    h: 600,				//Height of the circle
+                    margin: { top: 20, right: 20, bottom: 20, left: 20 }, //The margins of the SVG
+                    levels: 3,				//How many levels or inner circles should there be drawn
+                    maxValue: 0, 			//What is the value that the biggest circle will represent
+                    labelFactor: 1.25, 	//How much farther than the radius of the outer circle should the labels be placed
+                    wrapWidth: 60, 		//The number of pixels after which a label needs to be given a new line
+                    opacityArea: 0.35, 	//The opacity of the area of the blob
+                    dotRadius: 4, 			//The size of the colored circles of each blog
+                    opacityCircles: 0.1, 	//The opacity of the circles of each blob
+                    strokeWidth: 2, 		//The width of the stroke around each blob
+                    roundStrokes: false,	//If true the area and stroke will follow a round path (cardinal-closed)
+                    color: d3.scaleOrdinal(d3.schemeCategory10)	//Color function
+                };
+
+                //Put all of the options into a variable called cfg
+                if ('undefined' !== typeof options) {
+                    for (var i in options) {
+                        if ('undefined' !== typeof options[i]) { cfg[i] = options[i]; }
+                    }//for i
+                }//if
+
+                //If the supplied maxValue is smaller than the actual one, replace by the max in the data
+                var maxValue = Math.max(cfg.maxValue, d3.max(data, function (i) { return d3.max(i.map(function (o) { return o.value; })) }));
+
+                var allAxis = (data[0].map(function (i, j) { return i.axis })),	//Names of each axis
+                    total = allAxis.length,					//The number of different axes
+                    radius = Math.min(cfg.w / 2, cfg.h / 2), 	//Radius of the outermost circle
+                    Format = d3.format('%'),			 	//Percentage formatting
+                    angleSlice = Math.PI * 2 / total;		//The width in radians of each "slice"
+
+                //Scale for the radius
+                var rScale = d3.scaleLinear()
+                    .range([0, radius])
+                    .domain([0, maxValue]);
+
+                /////////////////////////////////////////////////////////
+                //////////// Create the container SVG and g /////////////
+                /////////////////////////////////////////////////////////
+
+                //Remove whatever chart with the same id/class was present before
+                d3.select(id).select("svg").remove();
+
+                //Initiate the radar chart SVG
+                var svg = d3.select(id).append("svg")
+                    .attr("width", cfg.w + cfg.margin.left + cfg.margin.right)
+                    .attr("height", cfg.h + cfg.margin.top + cfg.margin.bottom)
+                    .attr("class", "radar" + id);
+                //Append a g element		
+                var g = svg.append("g")
+                    .attr("transform", "translate(" + (cfg.w / 2 + cfg.margin.left) + "," + (cfg.h / 2 + cfg.margin.top) + ")");
+
+                // Add a title to the SVG
+                svg.append("text")
+                    .attr("class", "title")
+                    .attr("x", svg.attr("width") / 2) // Center the title
+                    .attr("y", 15) // Position from the top
+                    .text(title);
+
+                /////////////////////////////////////////////////////////
+                ////////// Glow filter for some extra pizzazz ///////////
+                /////////////////////////////////////////////////////////
+
+                //Filter for the outside glow
+                var filter = g.append('defs').append('filter').attr('id', 'glow'),
+                    feGaussianBlur = filter.append('feGaussianBlur').attr('stdDeviation', '2.5').attr('result', 'coloredBlur'),
+                    feMerge = filter.append('feMerge'),
+                    feMergeNode_1 = feMerge.append('feMergeNode').attr('in', 'coloredBlur'),
+                    feMergeNode_2 = feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
+
+                /////////////////////////////////////////////////////////
+                /////////////// Draw the Circular grid //////////////////
+                /////////////////////////////////////////////////////////
+
+                //Wrapper for the grid & axes
+                var axisGrid = g.append("g").attr("class", "axisWrapper");
+
+                //Draw the background circles
+                axisGrid.selectAll(".levels")
+                    .data(d3.range(1, (cfg.levels + 1)).reverse())
+                    .enter()
+                    .append("circle")
+                    .attr("class", "gridCircle")
+                    .attr("r", function (d, i) { return radius / cfg.levels * d; })
+                    .style("fill", "#CDCDCD")
+                    .style("stroke", "#CDCDCD")
+                    .style("fill-opacity", cfg.opacityCircles)
+                    .style("filter", "url(#glow)");
+
+                //Text indicating at what % each level is
+                axisGrid.selectAll(".axisLabel")
+                    .data(d3.range(1, (cfg.levels + 1)).reverse())
+                    .enter().append("text")
+                    .attr("class", "axisLabel")
+                    .attr("x", 4)
+                    .attr("y", function (d) { return -d * radius / cfg.levels; })
+                    .attr("dy", "0.4em")
+                    .style("font-size", "10px")
+                    .attr("fill", "#737373")
+                    .text(function (d, i) { return Format(maxValue * d / cfg.levels); });
+
+                /////////////////////////////////////////////////////////
+                //////////////////// Draw the axes //////////////////////
+                /////////////////////////////////////////////////////////
+
+                //Create the straight lines radiating outward from the center
+                var axis = axisGrid.selectAll(".axis")
+                    .data(allAxis)
+                    .enter()
+                    .append("g")
+                    .attr("class", "axis");
+                //Append the lines
+                axis.append("line")
+                    .attr("x1", 0)
+                    .attr("y1", 0)
+                    .attr("x2", function (d, i) { return rScale(maxValue * 1.1) * Math.cos(angleSlice * i - Math.PI / 2); })
+                    .attr("y2", function (d, i) { return rScale(maxValue * 1.1) * Math.sin(angleSlice * i - Math.PI / 2); })
+                    .attr("class", "line")
+                    .style("stroke", "white")
+                    .style("stroke-width", "2px");
+
+                //Append the labels at each axis
+                axis.append("text")
+                    .attr("class", "legend")
+                    .style("font-size", "11px")
+                    .attr("text-anchor", "middle")
+                    .attr("dy", "0.35em")
+                    .attr("x", function (d, i) { return rScale(maxValue * cfg.labelFactor) * Math.cos(angleSlice * i - Math.PI / 2); })
+                    .attr("y", function (d, i) { return rScale(maxValue * cfg.labelFactor) * Math.sin(angleSlice * i - Math.PI / 2); })
+                    .text(function (d) { return d })
+                    .call(wrap, cfg.wrapWidth);
+
+                /////////////////////////////////////////////////////////
+                ///////////// Draw the radar chart blobs ////////////////
+                /////////////////////////////////////////////////////////
+
+                //The radial line function
+                var radarLine = d3.lineRadial()
+                    .curve(d3.curveLinearClosed)
+                    .radius(function (d) { return rScale(d.value); })
+                    .angle(function (d, i) { return i * angleSlice; });
+
+                if (cfg.roundStrokes) {
+                    radarLine.curve(d3.curveCardinalClosed)
+                }
+
+                //Create a wrapper for the blobs	
+                var blobWrapper = g.selectAll(".radarWrapper")
+                    .data(data)
+                    .enter().append("g")
+                    .attr("class", "radarWrapper");
+
+                //Append the backgrounds	
+                blobWrapper
+                    .append("path")
+                    .attr("class", "radarArea")
+                    .attr("d", function (d, i) { return radarLine(d); })
+                    .style("fill", function (d, i) { return cfg.color(i); })
+                    .style("fill-opacity", cfg.opacityArea)
+                    .on('mouseover', function (d, i) {
+                        //Dim all blobs
+                        d3.selectAll(".radarArea")
+                            .transition().duration(200)
+                            .style("fill-opacity", 0.1);
+                        //Bring back the hovered over blob
+                        d3.select(this)
+                            .transition().duration(200)
+                            .style("fill-opacity", 0.7);
+                    })
+                    .on('mouseout', function () {
+                        //Bring back all blobs
+                        d3.selectAll(".radarArea")
+                            .transition().duration(200)
+                            .style("fill-opacity", cfg.opacityArea);
+                    });
+
+                //Create the outlines	
+                blobWrapper.append("path")
+                    .attr("class", "radarStroke")
+                    .attr("d", function (d, i) { return radarLine(d); })
+                    .style("stroke-width", cfg.strokeWidth + "px")
+                    .style("stroke", function (d, i) { return cfg.color(i); })
+                    .style("fill", "none")
+                    .style("filter", "url(#glow)");
+
+                //Append the circles
+                blobWrapper.selectAll(".radarCircle")
+                    .data(function (d, i) { return d; })
+                    .enter().append("circle")
+                    .attr("class", "radarCircle")
+                    .attr("r", cfg.dotRadius)
+                    .attr("cx", function (d, i) { return rScale(d.value) * Math.cos(angleSlice * i - Math.PI / 2); })
+                    .attr("cy", function (d, i) { return rScale(d.value) * Math.sin(angleSlice * i - Math.PI / 2); })
+                    .style("fill", function (d, i, j) { return cfg.color(j); })
+                    .style("fill-opacity", 0.8);
+
+                /////////////////////////////////////////////////////////
+                //////// Append invisible circles for tooltip ///////////
+                /////////////////////////////////////////////////////////
+
+                //Wrapper for the invisible circles on top
+                var blobCircleWrapper = g.selectAll(".radarCircleWrapper")
+                    .data(data)
+                    .enter().append("g")
+                    .attr("class", "radarCircleWrapper");
+
+                //Append a set of invisible circles on top for the mouseover pop-up
+                blobCircleWrapper.selectAll(".radarInvisibleCircle")
+                    .data(function (d, i) { return d; })
+                    .enter().append("circle")
+                    .attr("class", "radarInvisibleCircle")
+                    .attr("r", cfg.dotRadius * 1.5)
+                    .attr("cx", function (d, i) { return rScale(d.value) * Math.cos(angleSlice * i - Math.PI / 2); })
+                    .attr("cy", function (d, i) { return rScale(d.value) * Math.sin(angleSlice * i - Math.PI / 2); })
+                    .style("fill", "none")
+                    .style("pointer-events", "all")
+                    .on("mouseover", function (d, i) {
+                        newX = parseFloat(d3.select(this).attr('cx')) - 10;
+                        newY = parseFloat(d3.select(this).attr('cy')) - 10;
+
+                        tooltip
+                            .attr('x', newX)
+                            .attr('y', newY)
+                            .text(Format(i.value))
+                            .transition().duration(200)
+                            .style('opacity', 1);
+                    })
+                    .on("mouseout", function () {
+                        tooltip.transition().duration(200)
+                            .style("opacity", 0);
+                    });
+
+                //Set up the small tooltip for when you hover over a circle
+                var tooltip = g.append("text")
+                    .attr("class", "tooltip")
+                    .style("opacity", 0);
+
+                /////////////////////////////////////////////////////////
+                /////////////////// Helper Function /////////////////////
+                /////////////////////////////////////////////////////////
+
+                //Taken from http://bl.ocks.org/mbostock/7555321
+                //Wraps SVG text	
+                function wrap(text, width) {
+                    text.each(function () {
+                        var text = d3.select(this),
+                            words = text.text().split(/\s+/).reverse(),
+                            word,
+                            line = [],
+                            lineNumber = 0,
+                            lineHeight = 1.4, // ems
+                            y = text.attr("y"),
+                            x = text.attr("x"),
+                            dy = parseFloat(text.attr("dy")),
+                            tspan = text.text(null).append("tspan").attr("x", x).attr("y", y).attr("dy", dy + "em");
+
+                        while (word = words.pop()) {
+                            line.push(word);
+                            tspan.text(line.join(" "));
+                            if (tspan.node().getComputedTextLength() > width) {
+                                line.pop();
+                                tspan.text(line.join(" "));
+                                line = [word];
+                                tspan = text.append("tspan").attr("x", x).attr("y", y).attr("dy", ++lineNumber * lineHeight + dy + "em").text(word);
+                            }
+                        }
+                    });
+                }//wrap	
+            }//RadarChart
+        }
+
+        //filter
+        const stopWords = new Set([
+            "able",
+            "about",
+            "above",
+            "abroad",
+            "according",
+            "accordingly",
+            "across",
+            "actually",
+            "adj",
+            "after",
+            "afterwards",
+            "again",
+            "against",
+            "ago",
+            "ahead",
+            "ain't",
+            "all",
+            "allow",
+            "allows",
+            "almost",
+            "alone",
+            "along",
+            "alongside",
+            "already",
+            "also",
+            "although",
+            "always",
+            "am",
+            "amid",
+            "amidst",
+            "among",
+            "amongst",
+            "an",
+            "and",
+            "another",
+            "any",
+            "anybody",
+            "anyhow",
+            "anyone",
+            "anything",
+            "anyway",
+            "anyways",
+            "anywhere",
+            "apart",
+            "appear",
+            "appreciate",
+            "appropriate",
+            "are",
+            "aren't",
+            "around",
+            "as",
+            "a's",
+            "aside",
+            "ask",
+            "asking",
+            "associated",
+            "at",
+            "available",
+            "away",
+            "awfully",
+            "back",
+            "backward",
+            "backwards",
+            "be",
+            "became",
+            "because",
+            "become",
+            "becomes",
+            "becoming",
+            "been",
+            "before",
+            "beforehand",
+            "begin",
+            "behind",
+            "being",
+            "believe",
+            "below",
+            "beside",
+            "besides",
+            "best",
+            "better",
+            "between",
+            "beyond",
+            "both",
+            "brief",
+            "but",
+            "by",
+            "came",
+            "can",
+            "cannot",
+            "cant",
+            "can't",
+            "caption",
+            "cause",
+            "causes",
+            "certain",
+            "certainly",
+            "changes",
+            "clearly",
+            "c'mon",
+            "co",
+            "com",
+            "come",
+            "comes",
+            "concerning",
+            "consequently",
+            "consider",
+            "considering",
+            "contain",
+            "containing",
+            "contains",
+            "corresponding",
+            "could",
+            "couldn't",
+            "course",
+            "c's",
+            "currently",
+            "dare",
+            "daren't",
+            "definitely",
+            "described",
+            "despite",
+            "did",
+            "didn't",
+            "different",
+            "directly",
+            "do",
+            "does",
+            "doesn't",
+            "doing",
+            "done",
+            "don't",
+            "down",
+            "downwards",
+            "during",
+            "each",
+            "edu",
+            "eg",
+            "eight",
+            "eighty",
+            "either",
+            "else",
+            "elsewhere",
+            "end",
+            "ending",
+            "enough",
+            "entirely",
+            "especially",
+            "et",
+            "etc",
+            "even",
+            "ever",
+            "evermore",
+            "every",
+            "everybody",
+            "everyone",
+            "everything",
+            "everywhere",
+            "ex",
+            "exactly",
+            "example",
+            "except",
+            "fairly",
+            "far",
+            "farther",
+            "few",
+            "fewer",
+            "fifth",
+            "first",
+            "five",
+            "followed",
+            "following",
+            "follows",
+            "for",
+            "forever",
+            "former",
+            "formerly",
+            "forth",
+            "forward",
+            "found",
+            "four",
+            "from",
+            "further",
+            "furthermore",
+            "get",
+            "gets",
+            "getting",
+            "given",
+            "gives",
+            "go",
+            "goes",
+            "going",
+            "gone",
+            "got",
+            "gotten",
+            "greetings",
+            "had",
+            "hadn't",
+            "half",
+            "happens",
+            "hardly",
+            "has",
+            "hasn't",
+            "have",
+            "haven't",
+            "having",
+            "he",
+            "he'd",
+            "he'll",
+            "hello",
+            "help",
+            "hence",
+            "her",
+            "here",
+            "hereafter",
+            "hereby",
+            "herein",
+            "here's",
+            "hereupon",
+            "hers",
+            "herself",
+            "he's",
+            "hi",
+            "him",
+            "himself",
+            "his",
+            "hither",
+            "hopefully",
+            "how",
+            "howbeit",
+            "however",
+            "hundred",
+            "i'd",
+            "ie",
+            "if",
+            "ignored",
+            "i'll",
+            "i'm",
+            "immediate",
+            "in",
+            "inasmuch",
+            "inc",
+            "indeed",
+            "indicate",
+            "indicated",
+            "indicates",
+            "inner",
+            "inside",
+            "insofar",
+            "instead",
+            "into",
+            "inward",
+            "is",
+            "isn't",
+            "it",
+            "it'd",
+            "it'll",
+            "its",
+            "it's",
+            "itself",
+            "i've",
+            "just",
+            "k",
+            "keep",
+            "keeps",
+            "kept",
+            "know",
+            "known",
+            "knows",
+            "last",
+            "lately",
+            "later",
+            "latter",
+            "latterly",
+            "least",
+            "less",
+            "lest",
+            "let",
+            "let's",
+            "like",
+            "liked",
+            "likely",
+            "likewise",
+            "little",
+            "look",
+            "looking",
+            "looks",
+            "low",
+            "lower",
+            "ltd",
+            "made",
+            "mainly",
+            "make",
+            "makes",
+            "many",
+            "may",
+            "maybe",
+            "mayn't",
+            "me",
+            "mean",
+            "meantime",
+            "meanwhile",
+            "merely",
+            "might",
+            "mightn't",
+            "mine",
+            "minus",
+            "miss",
+            "more",
+            "moreover",
+            "most",
+            "mostly",
+            "mr",
+            "mrs",
+            "much",
+            "must",
+            "mustn't",
+            "my",
+            "myself",
+            "name",
+            "namely",
+            "nd",
+            "near",
+            "nearly",
+            "necessary",
+            "need",
+            "needn't",
+            "needs",
+            "neither",
+            "never",
+            "neverf",
+            "neverless",
+            "nevertheless",
+            "new",
+            "next",
+            "nine",
+            "ninety",
+            "no",
+            "nobody",
+            "non",
+            "none",
+            "nonetheless",
+            "noone",
+            "no-one",
+            "nor",
+            "normally",
+            "not",
+            "nothing",
+            "notwithstanding",
+            "novel",
+            "now",
+            "nowhere",
+            "obviously",
+            "of",
+            "off",
+            "often",
+            "oh",
+            "ok",
+            "okay",
+            "old",
+            "on",
+            "once",
+            "one",
+            "ones",
+            "one's",
+            "only",
+            "onto",
+            "opposite",
+            "or",
+            "other",
+            "others",
+            "otherwise",
+            "ought",
+            "oughtn't",
+            "our",
+            "ours",
+            "ourselves",
+            "out",
+            "outside",
+            "over",
+            "overall",
+            "own",
+            "particular",
+            "particularly",
+            "past",
+            "per",
+            "perhaps",
+            "placed",
+            "please",
+            "plus",
+            "possible",
+            "presumably",
+            "probably",
+            "provided",
+            "provides",
+            "que",
+            "quite",
+            "qv",
+            "rather",
+            "rd",
+            "re",
+            "really",
+            "reasonably",
+            "recent",
+            "recently",
+            "regarding",
+            "regardless",
+            "regards",
+            "relatively",
+            "respectively",
+            "right",
+            "round",
+            "said",
+            "same",
+            "saw",
+            "say",
+            "saying",
+            "says",
+            "second",
+            "secondly",
+            "see",
+            "seeing",
+            "seem",
+            "seemed",
+            "seeming",
+            "seems",
+            "seen",
+            "self",
+            "selves",
+            "sensible",
+            "sent",
+            "serious",
+            "seriously",
+            "seven",
+            "several",
+            "shall",
+            "shan't",
+            "she",
+            "she'd",
+            "she'll",
+            "she's",
+            "should",
+            "shouldn't",
+            "since",
+            "six",
+            "so",
+            "some",
+            "somebody",
+            "someday",
+            "somehow",
+            "someone",
+            "something",
+            "sometime",
+            "sometimes",
+            "somewhat",
+            "somewhere",
+            "soon",
+            "sorry",
+            "specified",
+            "specify",
+            "specifying",
+            "still",
+            "sub",
+            "such",
+            "sup",
+            "sure",
+            "take",
+            "taken",
+            "taking",
+            "tell",
+            "tends",
+            "th",
+            "than",
+            "thank",
+            "thanks",
+            "thanx",
+            "that",
+            "that'll",
+            "thats",
+            "that's",
+            "that've",
+            "the",
+            "their",
+            "theirs",
+            "them",
+            "themselves",
+            "then",
+            "thence",
+            "there",
+            "thereafter",
+            "thereby",
+            "there'd",
+            "therefore",
+            "therein",
+            "there'll",
+            "there're",
+            "theres",
+            "there's",
+            "thereupon",
+            "there've",
+            "these",
+            "they",
+            "they'd",
+            "they'll",
+            "they're",
+            "they've",
+            "thing",
+            "things",
+            "think",
+            "third",
+            "thirty",
+            "this",
+            "thorough",
+            "thoroughly",
+            "those",
+            "though",
+            "three",
+            "through",
+            "throughout",
+            "thru",
+            "thus",
+            "till",
+            "to",
+            "together",
+            "too",
+            "took",
+            "toward",
+            "towards",
+            "tried",
+            "tries",
+            "truly",
+            "try",
+            "trying",
+            "t's",
+            "twice",
+            "two",
+            "un",
+            "under",
+            "underneath",
+            "undoing",
+            "unfortunately",
+            "unless",
+            "unlike",
+            "unlikely",
+            "until",
+            "unto",
+            "up",
+            "upon",
+            "upwards",
+            "us",
+            "use",
+            "used",
+            "useful",
+            "uses",
+            "using",
+            "usually",
+            "v",
+            "value",
+            "various",
+            "versus",
+            "very",
+            "via",
+            "viz",
+            "vs",
+            "want",
+            "wants",
+            "was",
+            "wasn't",
+            "way",
+            "we",
+            "we'd",
+            "welcome",
+            "well",
+            "we'll",
+            "went",
+            "were",
+            "we're",
+            "weren't",
+            "we've",
+            "what",
+            "whatever",
+            "what'll",
+            "what's",
+            "what've",
+            "when",
+            "whence",
+            "whenever",
+            "where",
+            "whereafter",
+            "whereas",
+            "whereby",
+            "wherein",
+            "where's",
+            "whereupon",
+            "wherever",
+            "whether",
+            "which",
+            "whichever",
+            "while",
+            "whilst",
+            "whither",
+            "who",
+            "who'd",
+            "whoever",
+            "whole",
+            "who'll",
+            "whom",
+            "whomever",
+            "who's",
+            "whose",
+            "why",
+            "will",
+            "willing",
+            "wish",
+            "with",
+            "within",
+            "without",
+            "wonder",
+            "won't",
+            "would",
+            "wouldn't",
+            "yes",
+            "yet",
+            "you",
+            "you'd",
+            "you'll",
+            "your",
+            "you're",
+            "yours",
+            "yourself",
+            "yourselves",
+            "you've",
+            "zero",
+            "a",
+            "how's",
+            "i",
+            "when's",
+            "why's",
+            "b",
+            "c",
+            "d",
+            "e",
+            "f",
+            "g",
+            "h",
+            "j",
+            "l",
+            "m",
+            "n",
+            "o",
+            "p",
+            "q",
+            "r",
+            "s",
+            "t",
+            "u",
+            "uucp",
+            "w",
+            "x",
+            "y",
+            "z",
+            "I",
+            "www",
+            "amount",
+            "bill",
+            "bottom",
+            "call",
+            "computer",
+            "con",
+            "couldnt",
+            "cry",
+            "de",
+            "describe",
+            "detail",
+            "due",
+            "eleven",
+            "empty",
+            "fifteen",
+            "fifty",
+            "fill",
+            "find",
+            "fire",
+            "forty",
+            "front",
+            "full",
+            "give",
+            "hasnt",
+            "herse",
+            "himse",
+            "interest",
+            "mill",
+            "move",
+            "part",
+            "put",
+            "show",
+            "side",
+            "sincere",
+            "sixty",
+            "system",
+            "ten",
+            "thick",
+            "thin",
+            "top",
+            "twelve",
+            "twenty",
+            "abst",
+            "accordance",
+            "act",
+            "added",
+            "adopted",
+            "affected",
+            "affecting",
+            "affects",
+            "ah",
+            "announce",
+            "anymore",
+            "apparently",
+            "approximately",
+            "aren",
+            "arent",
+            "arise",
+            "auth",
+            "beginning",
+            "beginnings",
+            "begins",
+            "biol",
+            "briefly",
+            "ca",
+            "date",
+            "ed",
+            "effect",
+            "et-al",
+            "ff",
+            "fix",
+            "gave",
+            "giving",
+            "heres",
+            "hes",
+            "hid",
+            "home",
+            "id",
+            "im",
+            "immediately",
+            "importance",
+            "important",
+            "index",
+            "information",
+            "invention",
+            "itd",
+            "keys",
+            "kg",
+            "km",
+            "largely",
+            "lets",
+            "line",
+            "means",
+            "mg",
+            "million",
+            "ml",
+            "mug",
+            "na",
+            "nay",
+            "necessarily",
+            "nos",
+            "noted",
+            "obtain",
+            "obtained",
+            "omitted",
+            "ord",
+            "owing",
+            "page",
+            "pages",
+            "poorly",
+            "possibly",
+            "potentially",
+            "pp",
+            "predominantly",
+            "present",
+            "previously",
+            "primarily",
+            "promptly",
+            "proud",
+            "quickly",
+            "ran",
+            "readily",
+            "ref",
+            "refs",
+            "related",
+            "research",
+            "resulted",
+            "resulting",
+            "results",
+            "run",
+            "sec",
+            "section",
+            "shed",
+            "shes",
+            "showed",
+            "shown",
+            "showns",
+            "shows",
+            "significant",
+            "significantly",
+            "similar",
+            "similarly",
+            "slightly",
+            "somethan",
+            "specifically",
+            "state",
+            "states",
+            "stop",
+            "strongly",
+            "substantially",
+            "successfully",
+            "sufficiently",
+            "suggest",
+            "thered",
+            "thereof",
+            "therere",
+            "thereto",
+            "theyd",
+            "theyre",
+            "thou",
+            "thoughh",
+            "thousand",
+            "throug",
+            "til",
+            "tip",
+            "ts",
+            "ups",
+            "usefully",
+            "usefulness",
+            "vol",
+            "vols",
+            "wed",
+            "whats",
+            "wheres",
+            "whim",
+            "whod",
+            "whos",
+            "widely",
+            "words",
+            "world",
+            "youd",
+            "youre",
+            "<think>",
+            "<graph>",
+            "-",
+            "csv",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "0"
+        ]);
+
+    </script>
+</body>
+
+</html>
+```
